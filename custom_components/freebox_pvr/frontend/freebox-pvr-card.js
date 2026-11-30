@@ -1,7 +1,7 @@
 /* Freebox PVR — carte du tableau de bord : guide Programme TNT FR + enregistrement sur la Freebox.
    Chargée sur toutes les pages par l'intégration (aucune ressource Lovelace à ajouter). */
 
-const VERSION_CARTE = "2026.11.14";
+const VERSION_CARTE = "2026.11.15";
 
 const TEXTES = {
   fr: {
@@ -26,7 +26,7 @@ const TEXTES = {
     repetitions: "Répétitions chaque semaine", arreter: "Arrêter la répétition (les enregistrements déjà programmés sont gardés)", arreter_court: "Arrêter ?",
     ok_arret: "Répétition arrêtée : {t}",
     rangs: { current: "En ce moment", next: "Ensuite", prime_time: "1re partie de soirée", second_part: "2e partie de soirée" },
-    direct: "Direct",
+    direct: "Direct", termine: "Terminé",
     ce_soir: "Ce soir", demain_soir: "Demain soir", choisir_date: "Choisir la date", jour_prec: "Soir précédent", jour_suiv: "Soir suivant",
     chargement: "Chargement du guide…", hors_guide: "Le guide ne couvre pas encore ce soir-là.",
     titre_enr: "Enregistrements", rang_avenir: "En cours et à venir", rang_rep: "Répétitions chaque semaine", rang_finis: "Terminés",
@@ -70,7 +70,7 @@ const TEXTES = {
     repetitions: "Weekly repeats", arreter: "Stop repeating (already scheduled recordings are kept)", arreter_court: "Stop?",
     ok_arret: "Repeat stopped: {t}",
     rangs: { current: "Now on TV", next: "Next", prime_time: "Prime time", second_part: "Second part" },
-    direct: "Live",
+    direct: "Live", termine: "Ended",
     ce_soir: "Tonight", demain_soir: "Tomorrow night", choisir_date: "Choose the date", jour_prec: "Previous night", jour_suiv: "Next night",
     chargement: "Loading the guide…", hors_guide: "The guide does not cover that night yet.",
     titre_enr: "Recordings", rang_avenir: "Recording and upcoming", rang_rep: "Weekly repeats", rang_finis: "Finished",
@@ -97,6 +97,8 @@ const TEXTES = {
 const ONGLETS = { maintenant: ["current", "next"], soir: ["prime_time", "second_part"] };
 const VUES = ["maintenant", "soir", "enregistrements"];
 const GUIDE = "programme_tnt_fr";
+const SOIREE = ["prime_time", "second_part"];
+const EN_COURS = ["starting", "running"];  // créneaux de l'onglet « Ce soir »
 const JOURS_MAX = 7;                  // « Ce soir » : jusqu'à 7 soirs à l'avance
 const DEBUT_JOURNEE = 5;              // comme Programme TNT FR : une journée de diffusion va de 5 h à 5 h
 const SEUILS_SOIR = { prime_time: [21, 15], second_part: [22, 40] };  // mêmes repères que Programme TNT FR
@@ -274,9 +276,33 @@ class FreeboxPvrCard extends HTMLElement {
   /** Programme d'un créneau pour une chaîne : capteur pour aujourd'hui, guide complet pour un autre soir. */
   _creneau(entite, creneau) {
     const a = this._hass.states[entite]?.attributes || {};
+    if (this._jour === 0 && SOIREE.includes(creneau)) return this._soireeEnCours(a)[SOIREE.indexOf(creneau)];
     if (!this._autreSoir(creneau)) return a[creneau];
     const soirees = this._soirees[isoLocal(journeeDiffusion(this._jour))];
     return soirees ? soirees[entite]?.[creneau] || null : null;
+  }
+
+  /**
+   * Ce soir : quand un programme de la soirée est terminé, la ligne passe au programme suivant de la chaîne
+   * (en cours, puis à suivre), marqué `_suite`. S'il n'y a rien de plus dans le guide, le programme terminé reste, grisé.
+   */
+  _soireeEnCours(a) {
+    const origine = SOIREE.map((c) => a[c] || null);
+    const maintenant = Date.now() / 1000;
+    const finit = (p) => { const f = ts(p?.stop || p?.end); return !!f && f <= maintenant; };
+    if (!origine[0] || !finit(origine[0])) return origine;
+    const vus = new Set(), suite = [];
+    for (const p of [a.prime_time, a.second_part, a.current, a.next]) {
+      const d = ts(p?.start);
+      if (!p || !p.title || !d || vus.has(d) || finit(p)) continue;
+      vus.add(d); suite.push(p);
+    }
+    suite.sort((x, y) => ts(x.start) - ts(y.start));
+    return origine.map((p, i) => {
+      const q = suite[i];
+      if (!q) return p;                       // rien de plus dans le guide : on garde l'original (grisé s'il est fini)
+      return q === p ? p : { ...q, _suite: true };
+    });
   }
 
   _autreSoir(creneau) { return this._jour > 0 && (creneau === "prime_time" || creneau === "second_part"); }
@@ -339,7 +365,7 @@ class FreeboxPvrCard extends HTMLElement {
     this._attente.add(cle); this._signature = ""; this._rendu();
     try {
       let donnees = { entity_id: entite, slot: creneau };
-      if (this._autreSoir(creneau)) {
+      if (this._autreSoir(creneau) || this._creneau(entite, creneau)?._suite) {
         // Autre soir : le capteur ne connaît que ce soir, on envoie la chaîne et les horaires du guide
         const p = this._creneau(entite, creneau);
         if (!p) throw new Error(t.hors_guide);
@@ -549,6 +575,9 @@ class FreeboxPvrCard extends HTMLElement {
     const records = pvr.attributes.records || [];
     const mapping = pvr.attributes.guide_channels || {};
     const maintenant = Date.now() / 1000;
+    // Ce soir, une fois la soirée entamée : les rangées suivent ce qui passe (en ce moment, ensuite)
+    const suite = this._onglet === "soir" && this._jour === 0
+      && this._chaines().some((e) => SOIREE.some((c) => this._creneau(e, c)?._suite));
     return (ONGLETS[this._onglet] || ONGLETS.soir).map((creneau) => {
       let detail = "";
       const items = this._chaines().map((e) => {
@@ -557,11 +586,15 @@ class FreeboxPvrCard extends HTMLElement {
         if (!p || !p.title) return "";
         const uuid = mapping[a.channel_name] ?? null;
         const debut = ts(p.start), fin = ts(p.stop || p.end);
-        if (fin && fin <= maintenant) return "";
-        const rec = enregistrementPour(records, uuid, debut, fin);
+        // Programme terminé : caché dans « Maintenant », gardé grisé dans « Ce soir » (toutes les chaînes restent visibles)
+        const fini = !!fin && fin <= maintenant;
+        if (fini && !SOIREE.includes(creneau)) return "";
+        let rec = enregistrementPour(records, uuid, debut, fin);
+        if (fini && rec && !EN_COURS.includes(rec.state)) rec = null;  // terminé : seul un enregistrement encore en cours (marge après) reste signalé
         const cle = this._cle(e, creneau);
         const enDirect = debut && fin && debut <= maintenant && maintenant < fin;
-        const badges = (enDirect ? `<span class="b rouge">${esc(t.direct)}</span>` : "")
+        const badges = (fini ? `<span class="b gris">${esc(t.termine)}</span>` : "")
+          + (enDirect ? `<span class="b rouge">${esc(t.direct)}</span>` : p._suite ? `<span class="b">${esc(t.creneaux.next)}</span>` : "")
           + (rec ? `<span class="b ${rec.state === "disabled" ? "gris" : "rouge"}">${esc(t.etats[rec.state] || rec.state)}</span>` : "")
           + (rec?.repeat_id ? `<span class="b">↻</span>` : "");
         const pied = (urlSure(a.channel_icon) ? `<img class="logo-chaine" src="${esc(urlSure(a.channel_icon))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "")
@@ -571,15 +604,16 @@ class FreeboxPvrCard extends HTMLElement {
         if (this._choix === cle) {
           const sous = [p.subtitle, p.category].filter(Boolean).map(esc).join(" · ");
           detail = `<div class="detail-carr"><div class="dc-titre">${esc(p.title)}</div><div class="dc-info">${info}${sous ? ` · ${sous}` : ""}</div>
-            ${p.description ? `<p>${esc(p.description)}</p>` : ""}<div class="fbx-pvr-row" data-panneau="${esc(cle)}"></div></div>`;
-          this._panneaux.push({ cle, chaine: a.channel_name, prog: p });
+            ${p.description ? `<p>${esc(p.description)}</p>` : ""}${fini ? "" : `<div class="fbx-pvr-row" data-panneau="${esc(cle)}"></div>`}</div>`;
+          if (!fini) this._panneaux.push({ cle, chaine: a.channel_name, prog: p });
         }
         return this._jaquetteBrute({
           poster: urlSure(p.poster || p.icon), logo: urlSure(a.channel_icon), nom: p.title, info, badges,
-          boutons: bouton, cls: [rec ? "enregistre" : "", this._choix === cle ? "choisie" : ""].join(" "), cle, pied,
+          boutons: bouton, cls: [rec ? "enregistre" : "", this._choix === cle ? "choisie" : "", fini ? "fini" : ""].join(" "), cle, pied,
         });
       }).filter(Boolean);
-      return this._rail(`g-${creneau}`, t.rangs[creneau], items, detail);
+      const titre = suite ? t.rangs[creneau === "prime_time" ? "current" : "next"] : t.rangs[creneau];
+      return this._rail(`g-${creneau}`, titre, items, detail);
     }).join("") || `<div class="msg">${esc(t.aucun_guide)}</div>`;
   }
 
@@ -657,8 +691,10 @@ class FreeboxPvrCard extends HTMLElement {
       return `<div class="prog vide"><span class="cren">${esc(t.creneaux[creneau])}</span><span class="titre muted">${esc(t.pas_de_programme)}</span></div>`;
     }
     const debut = ts(p.start), fin = ts(p.stop || p.end);
-    const rec = enregistrementPour(records, uuid, debut, fin);
+    let rec = enregistrementPour(records, uuid, debut, fin);
     const maintenant = Date.now() / 1000;
+    const fini = !!fin && fin <= maintenant;
+    if (fini && rec && !EN_COURS.includes(rec.state)) rec = null;
     let progression = "";
     if (debut && fin && debut <= maintenant && maintenant < fin) {
       const pct = Math.round(((maintenant - debut) / (fin - debut)) * 100);
@@ -671,12 +707,12 @@ class FreeboxPvrCard extends HTMLElement {
       const affiche = this._config.afficher_affiches ? urlSure(p.poster) : "";
       detail = `<div class="detail">${affiche ? `<img class="affiche" src="${esc(affiche)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}
         <div class="texte">${p.description ? `<p>${esc(p.description)}</p>` : ""}${p.rating ? `<span class="badge">${esc(p.rating)}</span>` : ""}${p.tmdb_rating ? `<span class="badge">★ ${esc(Number(p.tmdb_rating).toFixed(1))}</span>` : ""}
-        <div class="fbx-pvr-row" data-panneau="${esc(cle)}"></div></div></div>`;
-      this._panneaux.push({ cle, chaine: this._hass.states[entite].attributes.channel_name, prog: p });
+        ${fini ? "" : `<div class="fbx-pvr-row" data-panneau="${esc(cle)}"></div>`}</div></div>`;
+      if (!fini) this._panneaux.push({ cle, chaine: this._hass.states[entite].attributes.channel_name, prog: p });
     }
-    return `<div class="prog ${principal ? "principal" : "second"} ${rec ? "programme" : ""}">
+    return `<div class="prog ${principal ? "principal" : "second"} ${rec ? "programme" : ""} ${fini ? "fini" : ""}">
       <div class="info" data-action="deplier" data-cle="${esc(cle)}">
-        <div class="ligne1"><span class="cren">${esc(t.creneaux[creneau])}</span><span class="heure">${debut ? esc(this._heure(debut)) : ""}${fin ? ` – ${esc(this._heure(fin))}` : ""}</span>${rec?.conflict ? `<span class="badge rouge">${esc(t.conflit)}</span>` : ""}</div>
+        <div class="ligne1"><span class="cren">${esc(p._suite ? (progression ? t.creneaux.current : t.creneaux.next) : t.creneaux[creneau])}</span><span class="heure">${debut ? esc(this._heure(debut)) : ""}${fin ? ` – ${esc(this._heure(fin))}` : ""}</span>${fini ? `<span class="badge">${esc(t.termine)}</span>` : ""}${rec?.conflict ? `<span class="badge rouge">${esc(t.conflit)}</span>` : ""}</div>
         <div class="titre">${esc(p.title)}</div>
         ${sous ? `<div class="sous">${sous}</div>` : ""}
         ${progression}
@@ -870,6 +906,8 @@ const STYLE_CARROUSEL = `
   .fleche[hidden] { display: none; }
   .jaq[data-action="choisir"] { cursor: pointer; }
   .jaq.choisie .visuel { outline: 3px solid var(--primary-color); outline-offset: -3px; }
+  .jaq.fini .visuel > img, .jaq.fini .visuel > .sans-affiche { filter: grayscale(1); opacity: .45; }
+  .jaq.fini .jt, .jaq.fini .js { opacity: .6; }
   .jaq.enregistre .visuel { box-shadow: 0 0 0 2px #e53935 inset, 0 2px 6px rgba(0,0,0,.18); }
   .jaq .logo-chaine { position: absolute; left: 6px; bottom: 8px; width: 30px; height: 30px; border-radius: 50%; background: #fff;
     object-fit: contain; padding: 3px; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
@@ -912,6 +950,7 @@ const STYLE = `
   .progs { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .prog { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; border-radius: 8px; padding: 2px 4px; }
   .prog.programme { background: rgba(229, 57, 53, .08); }
+  .prog.fini .info { opacity: .55; }
   .prog .info { cursor: pointer; min-width: 0; }
   .prog .detail { grid-column: 1 / -1; display: flex; gap: 10px; font-size: .88em; color: var(--secondary-text-color); padding: 4px 0 6px; }
   .detail p { margin: 0 0 6px; }

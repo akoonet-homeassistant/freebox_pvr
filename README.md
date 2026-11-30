@@ -167,7 +167,7 @@ jaquettes: 3                 # carrousels : nombre de jaquettes visibles (1 à 4
 pvr_entity: sensor.freebox_pvr_enregistrements_programmes   # facultatif : trouvé automatiquement
 ```
 
-- **Maintenant** : programme en cours (avec sa progression) et suivant. **Ce soir** : première et deuxième partie de soirée. **Enregistrements** : la liste de la Freebox, avec leur état et les conflits.
+- **Maintenant** : programme en cours (avec sa progression) et suivant. **Ce soir** : première et deuxième partie de soirée ; une fois la soirée entamée, une partie terminée laisse la place au programme en cours puis au suivant de la chaîne (rangées « En ce moment » et « Ensuite »), si bien que toutes les chaînes restent affichées. **Enregistrements** : la liste de la Freebox, avec leur état et les conflits.
 - **Choisir le soir** (onglet *Ce soir*) : les flèches ‹ › passent au soir précédent ou suivant, et un appui sur la date ouvre le calendrier, de ce soir à 7 jours plus tard. Pour les autres soirs, la carte lit le guide complet de Programme TNT FR et retient les mêmes programmes que lui (celui diffusé à 21 h 15 pour la 1re partie, à 22 h 40 pour la 2e). L'enregistrement fonctionne comme pour ce soir. Si le guide ne couvre pas encore ce soir-là, la carte l'indique.
 - **Bouton d'enregistrement** (rond rouge) : un appui programme l'enregistrement. Le programme passe en rouge quand il est enregistré (la Freebox fait foi). Un nouvel appui propose « Annuler ? » pendant 4 secondes ; un 2e appui annule.
 - Bouton grisé : la chaîne n'a pas été trouvée sur la Freebox ; ajoutez une correspondance dans les options de l'intégration.
@@ -415,7 +415,7 @@ jaquettes: 3                 # carousels: number of visible posters (1 to 4)
 pvr_entity: sensor.freebox_pvr_scheduled_recordings   # optional: found automatically
 ```
 
-- **Now**: current program (with progress) and next. **Tonight**: prime time and second part. **Recordings**: the Freebox list, with state and conflicts.
+- **Now**: current program (with progress) and next. **Tonight**: prime time and second part; once the evening is under way, an ended part gives way to the program on now and then the next one on the channel ("Now on TV" and "Next" rows), so every channel stays listed. **Recordings**: the Freebox list, with state and conflicts.
 - **Choose the night** (*Tonight* tab): the ‹ › arrows go to the previous or next night, and tapping the date opens the calendar, from tonight up to 7 days ahead. For other nights, the card reads the full Programme TNT FR guide and picks the same programs it does (the one airing at 21:15 for prime time, at 22:40 for the second part). Recording works as for tonight. If the guide does not cover that night yet, the card says so.
 - **Record button** (red circle): one tap schedules the recording. The program turns red once recorded (the Freebox is the reference). Another tap shows "Cancel?" for 4 seconds; a second tap cancels.
 - Greyed button: the channel was not found on the Freebox; add a match in the integration options.
