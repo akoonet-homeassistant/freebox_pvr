@@ -16,6 +16,13 @@ Freebox PVR programme des **enregistrements TV sur votre Freebox** depuis Home A
 
 > L'API d'enregistrement (PVR) de Freebox OS est indiquée comme « instable » par Free : elle peut changer sans préavis.
 
+### ⚠️ Avertissement
+
+- **Utilisation à vos risques et périls.** Ce projet est fourni « tel quel », sans aucune garantie. Il programme, modifie et supprime des enregistrements sur votre Freebox. Un enregistrement peut être manqué ou incomplet, et un fichier supprimé est effacé du disque.
+- **Responsabilité.** L'auteur dégage toute responsabilité en cas de bug, de panne, de perte de données ou de tout autre dommage lié à son utilisation.
+- **Projet indépendant.** L'auteur n'est affilié ni à Free ni à l'intégration Programme TNT FR. Ce projet n'est ni approuvé ni soutenu par eux.
+- **Compatibilité.** Une mise à jour de Home Assistant, de Freebox OS ou de Programme TNT FR peut empêcher le projet de fonctionner. Consultez les notes de version avant de mettre à jour.
+
 ### Prérequis
 
 - Home Assistant 2025.2 ou plus récent.
@@ -263,6 +270,13 @@ Les identifiants exacts dépendent de la langue de Home Assistant au moment de l
 Freebox PVR schedules **TV recordings on your Freebox** from Home Assistant. It works with the [Programme TNT FR](https://github.com/cyclope205/programme-tnt-fr) TV guide: pick a channel and a program, Freebox PVR finds the channel on the Freebox side and schedules the recording on the Freebox Server disk.
 
 > Free flags the Freebox OS recording (PVR) API as "unstable": it may change without notice.
+
+### ⚠️ Disclaimer
+
+- **Use at your own risk.** This project is provided "as is", without any warranty. It schedules, changes and deletes recordings on your Freebox. A recording may be missed or incomplete, and a deleted file is erased from the disk.
+- **Liability.** The author accepts no liability for any bug, failure, data loss or other damage related to its use.
+- **Independent project.** The author is not affiliated with Free or with the Programme TNT FR integration. This project is neither endorsed nor supported by them.
+- **Compatibility.** An update of Home Assistant, Freebox OS or Programme TNT FR may stop the project from working. Read the release notes before updating.
 
 ### Requirements
 
